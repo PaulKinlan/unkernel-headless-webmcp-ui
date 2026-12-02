@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Headless Browser Linux &amp; WebMCP Custom UI — Unkernel Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <nav class="breadcrumb" aria-label="Primary specifications and repositories">
+        <a href="https://aifoc.us/labs/browser-delivered-vms/" target="_blank" rel="noopener noreferrer">aifoc.us / Browser-Delivered VMs</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <a href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://unkernel.dev/" target="_blank" rel="noopener noreferrer">Unkernel</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://github.com/webmachinelearning/webmcp" target="_blank" rel="noopener noreferrer">WebMCP Spec</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://github.com/WebAssembly/js-promise-integration" target="_blank" rel="noopener noreferrer">Wasm JSPI</a>
+      </nav>
+      <div class="status-pills" aria-live="polite">
+        <span id="vm-status-pill" class="pill pill-warn">Linux VM: Idle</span>
+        <span id="webmcp-status-pill" class="pill pill-neutral">WebMCP: Checking…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="kicker">Browser-Delivered Linux 7.x · Headless Worker + 9p MemoryFs + WebMCP</p>
+      <h1 id="page-title">Headless Browser Linux &amp; WebMCP Custom UI</h1>
+      <p class="lede">
+        Running a full Linux 7.x kernel inside a browser Dedicated Worker via <a href="https://unkernel.dev/" target="_blank" rel="noopener noreferrer">Unkernel</a> and <a href="https://github.com/WebAssembly/js-promise-integration" target="_blank" rel="noopener noreferrer">WebAssembly JSPI</a> does not require exposing a raw terminal window. This lab mounts a reactive 9p <code>MemoryFs</code> at <code>/work</code>, powers native web cards with real BusyBox <code>awk</code>, <code>grep</code>, and vsock loopback HTTP (<code>vm.fetch()</code>), and exposes five typed <a href="https://github.com/webmachinelearning/webmcp" target="_blank" rel="noopener noreferrer">WebMCP</a> tools with zero server compute and zero external guest network sockets.
+      </p>
+    </section>
+
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how to test it">
+      <div class="why-callout-grid">
+        <div class="why-callout-item">
+          <span class="why-label">Why this matters</span>
+          <p>Terminal emulators force both people and language models to parse unstructured text, ANSI codes, and fragile column layouts. Putting a real Linux kernel behind a Dedicated Worker lets standard POSIX utilities execute locally while the UI and WebMCP layer exchange typed JSON.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">What this opens up</span>
+          <p>Client-side apps delivered as static URLs that run real Linux tooling over in-memory files, serve guest loopback previews over vsock without opening network sockets, snapshot and restore kernel memory in milliseconds, and expose deterministic tools to browser agents.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">How to test it</span>
+          <p>Click <strong>Boot Linux 7.x VM</strong> (or wait for auto-boot), edit <code>sales-q4.csv</code> or <code>site/index.html</code> in the File Explorer, run live BusyBox <code>awk</code> analytics, <code>grep</code> search, and <code>vm.fetch()</code> preview, then compare WebMCP JSON against raw shell stdout.</p>
+        </div>
+      </div>
+    </section>
+
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Headless Linux Workbench</a>
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
+    </nav>
+
+    <section id="live-demo" class="live-demo-section" tabindex="-1" aria-label="Live interactive headless Linux and WebMCP workbench">
+      <section class="runtime-bar panel" aria-label="Linux VM runtime controls">
+        <div class="runtime-bar-main">
+          <div class="runtime-meta">
+            <h2 class="runtime-heading">Linux 7.x Worker Runtime</h2>
+            <p id="vm-kernel-summary" class="panel-sub">
+              Dedicated Worker loading <code>/vendor/unkernel/0.3.0-261202-b033dc7/web.mjs</code> (112 MiB RAM, JIT enabled, external <code>net</code> disabled).
+            </p>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="boot-vm-btn" class="primary-btn">Boot / Reboot Linux 7.x VM</button>
+            <button type="button" id="run-walkthrough-btn" class="secondary-btn">Run 4-Tool Walkthrough</button>
+          </div>
+        </div>
+        <div class="kpi-strip" aria-live="polite">
+          <div class="kpi-cell">
+            <span class="kpi-label">Kernel</span>
+            <strong id="kpi-kernel" class="kpi-value">Pending boot</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Boot Time</span>
+            <strong id="kpi-boot-ms" class="kpi-value">—</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Guest Network</span>
+            <strong id="kpi-network" class="kpi-value">Disabled (vsock only)</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">9p Mount</span>
+            <strong id="kpi-mount" class="kpi-value">/work (4 seed files)</strong>
+          </div>
+        </div>
+        <p id="runtime-feedback" class="inline-status" aria-live="polite"></p>
+      </section>
+
+      <section class="try-section" aria-labelledby="try-heading">
+        <div class="section-header">
+          <h2 id="try-heading">3 Things To Try</h2>
+          <span id="try-feedback" class="inline-status" aria-live="polite"></span>
+        </div>
+        <div class="try-grid">
+          <article class="try-card">
+            <h3>1. Live CSV Analytics via BusyBox <code>awk</code></h3>
+            <p>
+              Executes <code>awk</code> inside the browser Linux VM over <code>/work/sales-q4.csv</code> and updates the visual KPI cards and regional table. Edit a row in the File Explorer and re-run to verify reactive 9p updates.
+            </p>
+            <div class="try-actions">
+              <button type="button" id="try-step-1" class="primary-btn">Run BusyBox awk Analytics</button>
+            </div>
+          </article>
+
+          <article class="try-card">
+            <h3>2. Loopback HTTP via <code>vm.fetch()</code></h3>
+            <p>
+              Starts a BusyBox loopback HTTP server serving <code>/work/site</code> on guest port <code>8080</code> and fetches <code>http://localhost:8080/</code> over vsock—zero network sockets opened.
+            </p>
+            <div class="try-actions">
+              <button type="button" id="try-step-2" class="primary-btn">Start &amp; Fetch Loopback Site</button>
+            </div>
+          </article>
+
+          <article class="try-card">
+            <h3>3. Snapshot Kernel RAM, Mutate &amp; Restore</h3>
+            <p>
+              Captures a live kernel checkpoint via <code>vm.snapshot()</code>, mutates <code>/tmp/checkpoint-state.txt</code> and <code>/work/notes.md</code> from inside Linux, then rolls both back via <code>createKernel({ restore })</code>.
+            </p>
+            <div class="try-actions">
+              <button type="button" id="try-step-3" class="primary-btn">Run Checkpoint &rarr; Mutate &rarr; Restore</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="workbench-grid" aria-label="Headless custom Web UI cards powered by Linux 7.x">
+        <div class="workbench-col">
+          <article class="panel" aria-labelledby="explorer-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="explorer-heading">Reactive 9p File Explorer (<code>/work</code>)</h2>
+                <p class="panel-sub">Backed by <code>MemoryFs</code> and live <code>mem.onChange()</code> notifications</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" id="reset-workspace-btn" class="secondary-btn">Reset Seed Files</button>
+              </div>
+            </div>
+
+            <div id="file-list" class="file-list" role="region" aria-label="Workspace files in /work"></div>
+
+            <form id="file-editor-form" class="editor-form">
+              <div class="editor-bar">
+                <label for="editor-path-input" class="mono-label">File path under /work</label>
+                <span id="editor-size-pill" class="pill pill-neutral">0 bytes</span>
+              </div>
+              <div class="editor-path-row">
+                <input id="editor-path-input" name="path" type="text" value="sales-q4.csv" placeholder="sales-q4.csv" required>
+                <button type="submit" id="save-file-btn" class="primary-btn">Save to /work</button>
+              </div>
+              <label for="editor-content" class="sr-only">File content</label>
+              <textarea id="editor-content" class="code-textarea" rows="9" spellcheck="false" placeholder="Select a file above to edit its contents inside /work..."></textarea>
+            </form>
+
+            <div class="change-feed-wrap">
+              <div class="preview-bar">
+                <span class="mono-label"><code>mem.onChange()</code> &amp; Host Sync Feed</span>
+                <span id="fs-change-count" class="pill pill-neutral">0 events</span>
+              </div>
+              <ul id="fs-change-list" class="change-feed" aria-live="polite"></ul>
+            </div>
+          </article>
+
+          <article class="panel" aria-labelledby="search-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="search-heading">Project Search (BusyBox <code>grep -rnF</code>)</h2>
+                <p class="panel-sub">Runs <code>vm.exec("grep", ...)</code> directly across <code>/work</code></p>
+              </div>
+              <span id="grep-timing-pill" class="pill pill-neutral">Idle</span>
+            </div>
+
+            <form id="search-form" class="inline-form">
+              <div class="field grow">
+                <label for="search-query">Literal Pattern</label>
+                <input id="search-query" name="query" type="text" value="EMEA" placeholder="Search /work..." required>
+              </div>
+              <label class="checkbox-field">
+                <input id="search-case" type="checkbox">
+                <span>Case-sensitive</span>
+              </label>
+              <button type="submit" id="run-search-btn" class="primary-btn">Run grep</button>
+            </form>
+
+            <div class="preset-chips" aria-label="Quick search queries">
+              <button type="button" class="chip-btn" data-search-preset="EMEA">EMEA</button>
+              <button type="button" class="chip-btn" data-search-preset="vsock">vsock</button>
+              <button type="button" class="chip-btn" data-search-preset="8080">8080</button>
+              <button type="button" class="chip-btn" data-search-preset="Audit-Pack">Audit-Pack</button>
+            </div>
+
+            <div id="search-results" class="search-results" aria-live="polite"></div>
+          </article>
+        </div>
+
+        <div class="workbench-col">
+          <article class="panel" aria-labelledby="analytics-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="analytics-heading">Visual CSV Analytics (BusyBox <code>awk</code>)</h2>
+                <p class="panel-sub">Real <code>vm.exec("awk", ...)</code> aggregation over <code>/work/sales-q4.csv</code></p>
+              </div>
+              <span id="awk-timing-pill" class="pill pill-neutral">Idle</span>
+            </div>
+
+            <form id="analytics-form" class="inline-form">
+              <div class="field">
+                <label for="analytics-region">Region Filter</label>
+                <select id="analytics-region" name="region">
+                  <option value="">All regions</option>
+                  <option value="NAMER">NAMER</option>
+                  <option value="EMEA">EMEA</option>
+                  <option value="APAC">APAC</option>
+                  <option value="LATAM">LATAM</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="analytics-sort">Sort By</label>
+                <select id="analytics-sort" name="sortBy">
+                  <option value="revenue" selected>Net Revenue</option>
+                  <option value="units">Total Units</option>
+                  <option value="region">Region Name</option>
+                </select>
+              </div>
+              <button type="submit" id="run-awk-btn" class="primary-btn">Run awk</button>
+            </form>
+
+            <div class="mini-kpi-grid" aria-live="polite">
+              <div class="mini-kpi">
+                <span class="kpi-label">Net Revenue</span>
+                <strong id="awk-total-net">$0.00</strong>
+              </div>
+              <div class="mini-kpi">
+                <span class="kpi-label">Gross Revenue</span>
+                <strong id="awk-total-gross">$0.00</strong>
+              </div>
+              <div class="mini-kpi">
+                <span class="kpi-label">Units Sold</span>
+                <strong id="awk-total-units">0</strong>
+              </div>
+              <div class="mini-kpi">
+                <span class="kpi-label">Wire Bytes</span>
+                <strong id="awk-wire-bytes">0 B</strong>
+              </div>
+            </div>
+
+            <div id="analytics-bars" class="analytics-bars" aria-label="Revenue share by region"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Region</th>
+                    <th scope="col">Lines</th>
+                    <th scope="col">Units</th>
+                    <th scope="col">Gross USD</th>
+                    <th scope="col">Net USD</th>
+                    <th scope="col">Avg Net Price</th>
+                    <th scope="col">Share</th>
+                  </tr>
+                </thead>
+                <tbody id="analytics-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel" aria-labelledby="httpd-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="httpd-heading">Loopback Service Preview (<code>vm.fetch()</code>)</h2>
+                <p class="panel-sub">Serves <code>/work/site</code> on guest <code>127.0.0.1:8080</code> over vsock—zero network sockets</p>
+              </div>
+              <span id="httpd-status-pill" class="pill pill-neutral">Stopped</span>
+            </div>
+
+            <form id="httpd-form" class="inline-form">
+              <div class="field grow">
+                <label for="httpd-path">Guest Loopback Path</label>
+                <input id="httpd-path" name="path" type="text" value="/" placeholder="/" required>
+              </div>
+              <button type="submit" id="fetch-httpd-btn" class="primary-btn">Fetch localhost:8080</button>
+            </form>
+
+            <div id="httpd-meta" class="http-meta-grid" aria-live="polite"></div>
+
+            <div class="preview-card-box">
+              <div class="preview-bar">
+                <span class="mono-label">Safe DOM-Rendered Guest HTML Preview</span>
+                <span id="httpd-backend-label" class="mono-muted">Not fetched yet</span>
+              </div>
+              <div id="httpd-rendered-preview" class="rendered-guest-preview">
+                Click <strong>Fetch localhost:8080</strong> to start the guest loopback service and render <code>/work/site/index.html</code>.
+              </div>
+            </div>
+
+            <pre tabindex="0" class="code-view compact-pre"><code id="httpd-raw-source" data-lang="html">Raw HTTP response body from vm.fetch("http://localhost:8080/") appears here.</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel comparator-panel" aria-labelledby="comparator-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="comparator-heading">Structured WebMCP JSON vs. Raw Shell Stdout Comparator</h2>
+            <p class="panel-sub">
+              Executes the same Q4 CSV analytics query twice inside Linux 7.x—once returning typed WebMCP JSON and once returning a human-formatted ASCII table—measuring exact wire bytes, parse stability, and real <code>vm.exec()</code> latency.
+            </p>
+          </div>
+          <button type="button" id="run-comparator-btn" class="primary-btn">Run Side-by-Side Comparison</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">WebMCP Typed JSON</th>
+                <th scope="col">Raw Linux Shell Stdout</th>
+                <th scope="col">Observed Difference</th>
+              </tr>
+            </thead>
+            <tbody id="comparator-tbody">
+              <tr>
+                <td>Wire Payload Size</td>
+                <td>—</td>
+                <td>—</td>
+                <td>Run comparison to measure real bytes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="compare-code-grid">
+          <div>
+            <span class="blueprint-col-label blueprint-label-future">Structured WebMCP JSON Output</span>
+            <pre tabindex="0" class="code-view compact-pre"><code id="compare-structured-code" data-lang="json">Click "Run Side-by-Side Comparison" to execute both lanes inside Linux 7.x.</code></pre>
+          </div>
+          <div>
+            <span class="blueprint-col-label blueprint-label-today">Raw Linux Shell Table Stdout</span>
+            <pre tabindex="0" class="code-view compact-pre"><code id="compare-raw-code" data-lang="text">Raw BusyBox awk table stdout appears here.</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel webmcp-panel" aria-labelledby="webmcp-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="webmcp-heading">WebMCP Tool Surface &amp; Optional Live LLM Agent Runner</h2>
+            <p class="panel-sub">
+              Registers 5 typed tools via <code>navigator.modelContext?.registerTool</code> (with automatic local registry fallback) so browsers and optional LLM backends drive the Linux VM without screen-scraping a terminal.
+            </p>
+          </div>
+          <span id="webmcp-reg-pill" class="pill pill-neutral">5 tools pending</span>
+        </div>
+
+        <div class="webmcp-grid">
+          <div class="webmcp-pane">
+            <h3 class="sub-heading">1. Direct Typed Tool Invoker</h3>
+            <div id="webmcp-tool-list" class="tool-pill-list" role="tablist" aria-label="Registered WebMCP tools"></div>
+            <p id="webmcp-tool-desc" class="panel-sub"></p>
+
+            <form id="webmcp-invoke-form" class="editor-form">
+              <div class="editor-bar">
+                <label for="webmcp-args-input" class="mono-label">JSON Arguments</label>
+                <span id="webmcp-exec-meta" class="mono-muted">Ready</span>
+              </div>
+              <textarea id="webmcp-args-input" class="code-textarea compact-textarea" rows="4" spellcheck="false">{}</textarea>
+              <div class="btn-group">
+                <button type="submit" id="webmcp-invoke-btn" class="primary-btn">Invoke Selected Tool</button>
+                <button type="button" id="webmcp-checkpoint-btn" class="secondary-btn">Checkpoint</button>
+                <button type="button" id="webmcp-mutate-btn" class="secondary-btn">Mutate</button>
+                <button type="button" id="webmcp-restore-btn" class="secondary-btn">Restore</button>
+              </div>
+            </form>
+
+            <pre tabindex="0" class="code-view compact-pre"><code id="webmcp-result-code" data-lang="json">Tool invocation output appears here.</code></pre>
+          </div>
+
+          <div class="webmcp-pane">
+            <h3 class="sub-heading">2. Optional Live LLM Backend (Zero Server Keys)</h3>
+            <div class="backend-choices" role="radiogroup" aria-label="LLM backend selection">
+              <label class="backend-option">
+                <input type="radio" name="llm-backend" value="port-authority" checked>
+                <span>
+                  <strong>Port Authority AI Router</strong>
+                  <small><code>https://llmchannel.dev/router.js</code> over MessagePort</small>
+                </span>
+                <span id="llm-pa-status" class="pill pill-neutral">Not connected</span>
+              </label>
+
+              <label class="backend-option">
+                <input type="radio" name="llm-backend" value="chrome-ai">
+                <span>
+                  <strong>Chrome Built-in LanguageModel</strong>
+                  <small>On-device Prompt API (<code>globalThis.LanguageModel</code>)</small>
+                </span>
+                <span id="llm-chrome-status" class="pill pill-neutral">Checking…</span>
+              </label>
+
+              <label class="backend-option">
+                <input type="radio" name="llm-backend" value="ollama">
+                <span>
+                  <strong>Local Ollama</strong>
+                  <small><code>http://localhost:11434/v1/chat/completions</code></small>
+                </span>
+                <span id="llm-ollama-status" class="pill pill-neutral">Local</span>
+              </label>
+            </div>
+
+            <div class="ollama-row">
+              <div class="field grow">
+                <label for="ollama-model-input">Ollama Model</label>
+                <input id="ollama-model-input" type="text" value="qwen2.5:7b" placeholder="qwen2.5:7b">
+              </div>
+              <div class="btn-group align-end">
+                <button type="button" id="connect-pa-btn" class="secondary-btn">Connect Port Authority</button>
+              </div>
+            </div>
+
+            <p id="pa-iframe-notice" class="notice-banner" hidden>
+              Port Authority refuses nested iframes for origin security. Open this lab full screen to connect Port Authority, or select Chrome Built-in AI / Local Ollama.
+            </p>
+
+            <form id="agent-prompt-form" class="editor-form">
+              <label for="agent-prompt-input" class="mono-label">Agent Task Prompt</label>
+              <textarea id="agent-prompt-input" class="code-textarea compact-textarea" rows="3">Analyze /work/sales-q4.csv by region using BusyBox awk, search /work for 'vsock', and verify the guest loopback HTTP preview on port 8080.</textarea>
+              <div class="btn-group">
+                <button type="submit" id="run-llm-agent-btn" class="primary-btn">Run Live LLM Agent</button>
+                <button type="button" id="run-scripted-agent-btn" class="secondary-btn">Run Scripted 4-Tool Agent (No LLM)</button>
+              </div>
+            </form>
+
+            <p id="agent-status" class="inline-status" aria-live="polite"></p>
+            <ol id="agent-trace-list" class="agent-trace" aria-live="polite"></ol>
+          </div>
+        </div>
+      </section>
+
+      <details id="console-peek-details" class="console-peek-panel">
+        <summary>Optional Raw Linux Console Peek (No default terminal — click to verify <code>uname -a</code> &amp; kernel boot log)</summary>
+        <div class="console-peek-body">
+          <div class="preview-bar">
+            <span class="mono-label">Real Linux 7.x kernel verification inside Dedicated Worker</span>
+            <button type="button" id="refresh-console-peek-btn" class="secondary-btn">Run uname -a &amp; /proc/version</button>
+          </div>
+          <pre tabindex="0" class="code-view compact-pre"><code id="console-peek-output" data-lang="text">Open this panel and click "Run uname -a &amp; /proc/version" after boot to inspect real Linux kernel output.</code></pre>
+        </div>
+      </details>
+
+      <figure class="diagram-card" aria-label="Headless browser Linux and WebMCP architecture diagram">
+        <div class="arch-origin-zone">
+          <div class="arch-zone-header">
+            <span class="arch-zone-badge">Browser Tab · Single Origin · Zero Server Compute</span>
+            <span class="arch-zone-sub">No default terminal — structured RPC &amp; typed WebMCP tools over Dedicated Worker</span>
+          </div>
+
+          <div class="arch-flow">
+            <section class="arch-node" aria-label="Main thread custom UI and WebMCP">
+              <span class="arch-status arch-status-ok">MAIN THREAD</span>
+              <h3 class="arch-node-title">Custom Web UI + WebMCP</h3>
+              <code class="arch-code-pill">navigator.modelContext.registerTool()</code>
+              <p class="arch-note">Reactive Explorer, CSV Charts, Search, Loopback Preview, and Optional LLM Runner.</p>
+              <div class="arch-chips">
+                <span class="arch-chip">analyze_csv_with_awk</span>
+                <span class="arch-chip">search_project</span>
+                <span class="arch-chip">preview_guest_http</span>
+              </div>
+            </section>
+
+            <div class="arch-arrow" aria-hidden="true">&harr;</div>
+
+            <section class="arch-node arch-node-accent" aria-label="Dedicated Worker and Linux 7.x kernel">
+              <span class="arch-status arch-status-ok">DEDICATED WORKER</span>
+              <h3 class="arch-node-title"><code>vm-worker.js</code> &rarr; Linux 7.x</h3>
+              <code class="arch-code-pill">unkernel.wasm · 112 MiB · JIT · JSPI</code>
+              <p class="arch-note">Runs BusyBox <code>awk</code>, <code>grep</code>, loopback HTTP, and <code>vm.snapshot()</code> with no external <code>net</code>.</p>
+              <div class="arch-chips">
+                <span class="arch-chip">vm.exec()</span>
+                <span class="arch-chip">vm.fetch("localhost:8080")</span>
+                <span class="arch-chip">vm.snapshot()</span>
+              </div>
+            </section>
+
+            <div class="arch-arrow" aria-hidden="true">&harr;</div>
+
+            <section class="arch-node" aria-label="In-memory 9p file system mount">
+              <span class="arch-status arch-status-ok">9P MEMORYFS</span>
+              <h3 class="arch-node-title">Mounted at <code>/work</code></h3>
+              <code class="arch-code-pill">mem.onChange() reactive bridge</code>
+              <p class="arch-note">Bidirectional file tree shared between host UI and Linux guest without uploading user bytes.</p>
+              <div class="arch-chips">
+                <span class="arch-chip">sales-q4.csv</span>
+                <span class="arch-chip">notes.md</span>
+                <span class="arch-chip">site/index.html</span>
+                <span class="arch-chip">config.json</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="arch-worker-bar" aria-label="Cloudflare static asset delivery">
+          <div class="arch-worker-head">
+            <h3 class="arch-worker-title">Cloudflare Edge Worker <code class="arch-inline-file">src/worker.ts</code> + Static Assets</h3>
+            <span class="arch-worker-badge">Static Delivery Only</span>
+          </div>
+          <p class="arch-worker-desc">
+            Serves HTML with strict CSP (<code>'wasm-unsafe-eval'</code>, <code>worker-src 'self' blob:</code>) and delivers immutable cached <code>/vendor/unkernel/0.3.0-261202-b033dc7/unkernel.wasm</code> directly from Static Assets. Zero user files or Linux commands ever leave the browser.
+          </p>
+        </section>
+
+        <figcaption>
+          All Linux process execution, 9p file operations, vsock loopback HTTP fetches, and kernel memory checkpoints run locally inside the browser Dedicated Worker.
+        </figcaption>
+      </figure>
+
+      <details class="glossary-panel">
+        <summary>Key terms &amp; further reading</summary>
+        <dl class="glossary-list">
+          <div class="glossary-entry">
+            <dt><a href="https://unkernel.dev/" target="_blank" rel="noopener noreferrer">Unkernel (Linux 7.x in WebAssembly)</a></dt>
+            <dd>A Linux 7.x kernel compiled to WebAssembly with an embedded BusyBox initramfs, vsock transport, 9p host mounts, and live memory snapshots.</dd>
+          </div>
+          <div class="glossary-entry">
+            <dt><a href="https://github.com/WebAssembly/js-promise-integration" target="_blank" rel="noopener noreferrer">WebAssembly JSPI</a></dt>
+            <dd>JavaScript Promise Integration (<code>WebAssembly.Suspending</code>) lets the compiled Linux kernel suspend on host I/O and resume cleanly inside a Dedicated Worker.</dd>
+          </div>
+          <div class="glossary-entry">
+            <dt><a href="https://github.com/webmachinelearning/webmcp" target="_blank" rel="noopener noreferrer">WebMCP (navigator.modelContext)</a></dt>
+            <dd>Browser API allowing web pages to register typed JSON-schema tools (<code>registerTool</code>) so agents invoke structured operations instead of scraping terminals or DOM text.</dd>
+          </div>
+          <div class="glossary-entry">
+            <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers" target="_blank" rel="noopener noreferrer">Dedicated Worker + 9p MemoryFs</a></dt>
+            <dd>Runs the Linux VM off the UI thread while mounting a host JavaScript <code>MemoryFs</code> at <code>/work</code> with live <code>onChange()</code> notifications.</dd>
+          </div>
+          <div class="glossary-entry">
+            <dt><a href="https://port-authority.dev/ai-router/" target="_blank" rel="noopener noreferrer">Port Authority AI Router</a></dt>
+            <dd>Optional client-side <code>MessagePort</code> router (<code>https://llmchannel.dev/router.js</code>) letting the user connect their own model to drive WebMCP tools with zero server-held keys.</dd>
+          </div>
+        </dl>
+      </details>
+    </section>
+
+    <section id="developer-code" class="dev-blueprint" aria-label="How this lab is set up and developer code blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">How This Is Set Up</span>
+        <h2>Headless Linux Worker + WebMCP Tool Registration</h2>
+        <p class="blueprint-intro">Replacing a raw terminal emulator with a Dedicated Worker running real Linux 7.x, a 9p <code>MemoryFs</code> mounted at <code>/work</code>, and typed <code>navigator.modelContext</code> tools.</p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui/blob/main/public/vm-worker.js" target="_blank" rel="noopener noreferrer">public/vm-worker.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui/blob/main/public/lib/workspace-model.js" target="_blank" rel="noopener noreferrer">public/lib/workspace-model.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui/blob/main/scripts/copy-unkernel.mjs" target="_blank" rel="noopener noreferrer">scripts/copy-unkernel.mjs</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+        </div>
+      </div>
+
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Terminal-first shell scraping (fragile)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Piping commands into an xterm.js PTY mixes prompts, ANSI escapes, and data:
+vm.write("awk -F, '...' /work/sales-q4.csv\n");
+// Callers must guess when stdout finishes and regex-parse ASCII tables:
+const raw = await readUntilPrompt(vm.output);
+const rows = raw.split("\n").filter((l) =&gt; /^[A-Z]+/.test(l));</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">Headless Worker + typed WebMCP tool</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Dedicated Worker boots Linux 7.x with 9p MemoryFs and zero external net:
+const mem = new MemoryFs(seedTree);
+mem.onChange((ev) =&gt; postMessage({ event: "fs_change", ev }));
+const vm = await createKernel({ memoryMiB: 112, jit: true, mounts: { "/work": mem } });
+
+// Structured process execution + loopback HTTP over vsock:
+const res = await vm.exec("awk", ["-F,", program, "/work/sales-q4.csv"]);
+const preview = await vm.fetch("http://localhost:8080/");</code></pre>
+        </div>
+      </div>
+
+      <details class="blueprint-details blueprint-setup">
+        <summary>WebMCP Tool Registration &amp; Kernel Snapshot/Restore Wiring</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/app.js — Register typed tools via WebMCP when supported, plus local registry:
+for (const spec of WEBMCP_TOOLS) {
+  localRegistry.set(spec.name, spec);
+  if (typeof navigator.modelContext?.registerTool === "function") {
+    navigator.modelContext.registerTool({
+      name: spec.name,
+      description: spec.description,
+      inputSchema: spec.inputSchema,
+      execute: (args) =&gt; invokeWebMcpTool(spec.name, args),
+    });
+  }
+}
+
+// public/vm-worker.js — Snapshot kernel RAM + /work files, then restore in milliseconds:
+const snap = await vm.snapshot();
+await vm.stop();
+vm = await createKernel({ restore: snap, mounts: { "/work": restoredMem } });</code></pre>
+      </details>
+
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Mandatory terminal chrome, server-side sandboxes for basic CSV/grep processing, and brittle regex parsers scraping human-formatted shell output.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Mounted <code>/work</code> file boundaries, typed JSON schemas per WebMCP tool, vsock-only loopback HTTP (<code>0</code> external sockets), and exact <code>vm.exec()</code> timing.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform requirements</span>
+          <p>Requires WebAssembly JSPI (<code>WebAssembly.Suspending</code>) in the browser engine and CSP <code>script-src 'wasm-unsafe-eval'</code> plus <code>worker-src 'self' blob:</code>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        Headless Browser Linux &amp; WebMCP Custom UI · Local browser execution via Unkernel 0.3.0 (Linux 7.x) ·
+        <a href="https://github.com/PaulKinlan/unkernel-headless-webmcp-ui" target="_blank" rel="noopener noreferrer">Source Repository</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
